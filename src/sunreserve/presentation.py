@@ -930,20 +930,8 @@ def _load_development_daily(
     return daily
 
 
-def load_demo_artifacts(
-    root: Path,
-    *,
-    code_root: Path | None = None,
-    experiment_id: str | None = None,
-) -> DemoArtifacts:
-    """Load and verify cached validation artifacts without fetching or fitting models."""
-    root = root.resolve()
-    paths = ProjectPaths(root)
-    validation_dir = (
-        _verified_experiment_directory(root, experiment_id) / "validation"
-        if experiment_id is not None
-        else paths.validation_dir
-    )
+def _read_validation_outputs(validation_dir: Path) -> dict[str, bytes]:
+    """Capture each required validation output once for verification and parsing."""
     required_files = {
         "selection_manifest.json": validation_dir / "selection_manifest.json",
         "validation_predictions.csv": validation_dir / "validation_predictions.csv",
@@ -972,7 +960,7 @@ def load_demo_artifacts(
         )
 
     try:
-        output_bytes = {name: path.read_bytes() for name, path in required_files.items()}
+        return {name: path.read_bytes() for name, path in required_files.items()}
     except FileNotFoundError as error:
         raise ArtifactError(
             "missing",
@@ -983,6 +971,23 @@ def load_demo_artifacts(
         raise ArtifactError(
             "corrupt", f"A cached validation output cannot be read: {error}"
         ) from error
+
+
+def load_demo_artifacts(
+    root: Path,
+    *,
+    code_root: Path | None = None,
+    experiment_id: str | None = None,
+) -> DemoArtifacts:
+    """Load and verify cached validation artifacts without fetching or fitting models."""
+    root = root.resolve()
+    paths = ProjectPaths(root)
+    validation_dir = (
+        _verified_experiment_directory(root, experiment_id) / "validation"
+        if experiment_id is not None
+        else paths.validation_dir
+    )
+    output_bytes = _read_validation_outputs(validation_dir)
 
     manifest = _parse_json_object(output_bytes["selection_manifest.json"], "Selection manifest")
     metrics_payload = _parse_json_object(
